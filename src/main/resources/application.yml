@@ -1,0 +1,72 @@
+#management.endpoint.gateway.enabled=true # default value
+#management.endpoints.web.exposure.include=gateway
+
+server:
+  port: ${PORT:8085}
+
+logging.pattern.console: "%clr(%d{HH:mm:ss.SSS}){blue} %clr(---){faint} %clr([%15.15t]){yellow} %clr(:){red} %clr(%m){faint}%n"
+logging.path: "D:/temp_nila/logs"
+#spring.reactor.context-propagation=AUTO
+
+spring:
+  application:
+    name: gateway-service
+  reactor:
+    context-propagation: AUTO
+  #redis:
+    #host: localhost
+    #port: 6379
+  #output.ansi.enabled: ALWAYS
+  cloud:
+    gateway:
+      routes:
+      - id: account-service
+        uri: http://localhost:8091
+        predicates:
+        - Path=/account/**
+        filters:
+        #- RewritePath=/account/(?<segment>.*), /$\{segment}
+        - RewritePath=/account/(?<segment>.*), /account/${segment}
+        - name: CustomRateLimiter
+          args:
+            routeId: account-service
+        - name: CircuitBreaker
+          args:
+            name: accountCircuitBreaker
+            fallbackUri: forward:/account/fallback
+            
+      - id: graphql-service
+        uri: http://localhost:8092
+        predicates:
+        - Path=/graphql/**
+        filters:
+        - RewritePath=/graphql/(?<path>.*), /$\{path}
+      - id: order-service
+        uri: http://localhost:8090
+        predicates:
+        - Path=/order/**
+        filters:
+        - RewritePath=/order/(?<path>.*), /$\{path}
+      - id: product-service
+        uri: http://localhost:8093
+        predicates:
+        - Path=/product/**
+        filters:
+        - RewritePath=/product/(?<path>.*), /$\{path}
+
+resilience4j.circuitbreaker:
+  instances:
+    accountCircuitBreaker:
+      registerHealthIndicator: true
+      slidingWindowSize: 10
+      failureRateThreshold: 50
+      waitDurationInOpenState: 10s
+      permittedNumberOfCallsInHalfOpenState: 3
+      minimumNumberOfCalls: 3 #Circuit Breaker will switch to Open state after 3 failed calls.
+
+management.endpoint.health.show-details: always
+management.endpoints.web.exposure.include: health,info,circuitbreakers,circuitbreakerevents,retries,retryevents
+management.health.circuitbreakers.enabled: true
+
+#logging.level.io.github.resilience4j: DEBUG
+#logging.level.org.springframework.cloud.gateway.filter.factory: TRACE
